@@ -1,0 +1,67 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>The Sage’s Chessboard — Royal Rice Legend</title>
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <main class="stage">
+    <!-- Top Floating Royal HUD -->
+    <header class="hud-bar">
+      <div class="brand-block">
+        <span class="crown-icon" aria-hidden="true">♛</span>
+        <div>
+          <h1 class="app-title">The Sage’s Chessboard</h1>
+          <span class="app-tagline">Double every block • 60k grains = 1 kg • 1,000 kg = 1 ton</span>
+        </div>
+      </div>
+
+      <div class="hud-controls">
+        <button type="button" id="btn-reset" class="btn btn-ghost" title="Reset to Block 1">
+          ↺ Reset
+        </button>
+        <button type="button" id="btn-auto" class="btn btn-ghost" title="Auto-advance blocks">
+          ▶ Auto
+        </button>
+        <button type="button" id="btn-next" class="btn btn-primary">
+          Next Block (×2) →
+        </button>
+      </div>
+
+      <div class="hud-stats">
+        <div class="stat-chip">
+          <span class="stat-label">Block</span>
+          <strong id="square-badge" class="stat-val">1 / 64</strong>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-chip highlight-chip">
+          <span class="stat-label">This Block (<code id="formula-square">2⁰</code>)</span>
+          <strong id="square-readout" class="stat-val">1 grain</strong>
+        </div>
+        <div class="stat-divider" aria-hidden="true"></div>
+        <div class="stat-chip">
+          <span class="stat-label">Royal Debt (<code id="formula-total">2¹ − 1</code>)</span>
+          <strong id="total-readout" class="stat-val">1 grain</strong>
+        </div>
+      </div>
+    </header>
+
+    <!-- Visual Unit Legend Bar (Populated with matching mini-icons) -->
+    <section class="legend-bar" aria-label="Visual unit legend">
+      <div id="legend-items" class="legend-items"></div>
+      <span id="legend-hint" class="legend-hint">Hover any filled block to inspect exact grains &amp; power of 2</span>
+    </section>
+
+    <!-- Mahogany & Gold Framed Chessboard -->
+    <div class="board-wrapper">
+      <div class="board-frame">
+        <div id="chessboard" class="chessboard" role="grid" aria-label="64-block royal chessboard"></div>
+      </div>
+    </div>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
