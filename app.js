@@ -18,8 +18,8 @@ function toSuperscript(num) {
 
 const SVG_GRAIN = `
   <svg width="14" height="20" viewBox="0 0 12 18" aria-hidden="true">
-    <ellipse cx="6" cy="9" rx="3.8" ry="7.4" transform="rotate(-22 6 9)" fill="#fef3c7" stroke="#b45309" stroke-width="1.1"/>
-    <ellipse cx="4.8" cy="7" rx="1.1" ry="3.2" transform="rotate(-22 4.8 7)" fill="#ffffff" opacity="0.85"/>
+    <ellipse cx="6" cy="9" rx="3.8" ry="7.4" transform="rotate(-22 6 9)" fill="#fef3c7" stroke="#92400e" stroke-width="1.2"/>
+    <ellipse cx="4.8" cy="7" rx="1.1" ry="3.2" transform="rotate(-22 4.8 7)" fill="#ffffff" opacity="0.9"/>
   </svg>
 `;
 
@@ -49,44 +49,56 @@ const SVG_KTON_BAG = makeCrateSVG('#059669', '#a7f3d0', '#064e3b', '1k T');
 const SVG_MTON_BAG = makeCrateSVG('#e11d48', '#fecdd3', '#881337', '1M T');
 const SVG_GTON_BAG = makeCrateSVG('#ea580c', '#fed7aa', '#7c2d12', '1B T');
 
+/**
+ * Progressive 1..9 visual counter across the 10 squares of each 1000x tier
+ * so every single click visibly adds icons right up until compressing into the next unit.
+ */
+function progressiveCount(valueBigInt) {
+  if (valueBigInt <= 1n) return 1;
+  if (valueBigInt <= 2n) return 2;
+  if (valueBigInt <= 4n) return 3;
+  if (valueBigInt <= 8n) return 4;
+  if (valueBigInt <= 18n) return 5;
+  if (valueBigInt <= 40n) return 6;
+  if (valueBigInt <= 150n) return 7;
+  if (valueBigInt <= 400n) return 8;
+  return 9;
+}
+
 function getVisualEncoding(data) {
   const { tier } = data.squareDisplay;
   const grains = data.squareGrains;
   const exp = data.exponent;
 
   if (tier === 'GRAINS') {
-    const count = grains <= 8n ? Number(grains) : Math.min(9, 8 + Math.ceil((exp - 3) / 12));
+    const count = grains <= 8n ? Number(grains) : Math.min(9, 4 + Math.ceil((exp - 3) / 2.4));
     return { visualClass: 'visual-grains', count, html: SVG_GRAIN.repeat(count) };
   }
 
   if (tier === 'KG') {
-    const wholeKg = Number(grains / 60000n);
-    const count = wholeKg <= 8 ? Math.max(1, wholeKg) : 9;
+    const wholeKg = grains / 60000n;
+    const count = progressiveCount(wholeKg);
     return { visualClass: 'visual-kg', count, html: SVG_KILO_BAG.repeat(count) };
   }
 
   const wholeTons = grains / 60000000n;
 
   if (wholeTons < 1000n) {
-    const t = Number(wholeTons > 0n ? wholeTons : 1n);
-    const count = t <= 8 ? t : 9;
+    const count = progressiveCount(wholeTons);
     return { visualClass: 'visual-tons', count, html: SVG_TON_BAG.repeat(count) };
   }
 
   if (wholeTons < 1000000n) {
-    const kTons = Number(wholeTons / 1000n);
-    const count = kTons <= 8 ? kTons : 9;
+    const count = progressiveCount(wholeTons / 1000n);
     return { visualClass: 'visual-ktons', count, html: SVG_KTON_BAG.repeat(count) };
   }
 
   if (wholeTons < 1000000000n) {
-    const mTons = Number(wholeTons / 1000000n);
-    const count = mTons <= 8 ? mTons : 9;
+    const count = progressiveCount(wholeTons / 1000000n);
     return { visualClass: 'visual-mtons', count, html: SVG_MTON_BAG.repeat(count) };
   }
 
-  const bTons = Number(wholeTons / 1000000000n);
-  const count = bTons <= 8 ? bTons : 9;
+  const count = progressiveCount(wholeTons / 1000000000n);
   return { visualClass: 'visual-gtons', count, html: SVG_GTON_BAG.repeat(count) };
 }
 
