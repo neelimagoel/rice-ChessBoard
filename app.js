@@ -2,330 +2,292 @@ import {
   MIN_SQUARE,
   MAX_SQUARE,
   calculateSquareState,
+  formatBigIntWithCommas,
 } from './riceEngine.js';
 
-const SUPERSCRIPTS = {
-  '0': '⁰', '1': '¹', '2': '²', '3': '³', '4': '⁴',
-  '5': '⁵', '6': '⁶', '7': '⁷', '8': '⁸', '9': '⁹',
-};
-
-function toSuperscript(num) {
-  return String(num)
-    .split('')
-    .map((ch) => SUPERSCRIPTS[ch] || ch)
-    .join('');
-}
-
-const SVG_GRAIN = `
-  <svg width="14" height="20" viewBox="0 0 12 18" aria-hidden="true">
-    <ellipse cx="6" cy="9" rx="3.8" ry="7.4" transform="rotate(-22 6 9)" fill="#fef3c7" stroke="#92400e" stroke-width="1.2"/>
-    <ellipse cx="4.8" cy="7" rx="1.1" ry="3.2" transform="rotate(-22 4.8 7)" fill="#ffffff" opacity="0.9"/>
-  </svg>
-`;
-
-const SVG_KILO_BAG = `
-  <svg width="23" height="25" viewBox="0 0 26 28" aria-hidden="true">
-    <path d="M8 6 L5.5 2 L10 3.5 L13 1.5 L16 3.5 L20.5 2 L18 6 Z" fill="#f59e0b" stroke="#78350f" stroke-width="1"/>
-    <rect x="7.5" y="5.5" width="11" height="2.4" rx="1.2" fill="#dc2626"/>
-    <path d="M5.5 7.5 C2.5 13, 3 22.5, 6.5 25.5 L19.5 25.5 C23 22.5, 23.5 13, 20.5 7.5 Z" fill="#d97706" stroke="#451a03" stroke-width="1.2"/>
-    <rect x="6" y="12.5" width="14" height="8" rx="2" fill="#fffbeb"/>
-    <text x="13" y="18.5" text-anchor="middle" font-size="6.4" font-weight="900" fill="#78350f">1 kg</text>
-  </svg>
-`;
-
-function makeCrateSVG(bgHex, borderHex, badgeBg, label) {
-  return `
-    <svg width="24" height="24" viewBox="0 0 30 30" aria-hidden="true">
-      <path d="M6.5 8 L6.5 3.5 L10.5 3.5 L10.5 8 M19.5 8 L19.5 3.5 L23.5 3.5 L23.5 8" fill="none" stroke="${borderHex}" stroke-width="2.1" stroke-linecap="round"/>
-      <rect x="4" y="8" width="22" height="18.5" rx="3.5" fill="${bgHex}" stroke="${borderHex}" stroke-width="1.4"/>
-      <rect x="6.5" y="12.5" width="17" height="9" rx="2" fill="${badgeBg}"/>
-      <text x="15" y="19.2" text-anchor="middle" font-size="6.7" font-weight="900" fill="#ffffff">${label}</text>
-    </svg>
-  `;
-}
-
-const SVG_TON_BAG = makeCrateSVG('#7c3aed', '#e9d5ff', '#2e1065', '1 T');
-const SVG_KTON_BAG = makeCrateSVG('#059669', '#a7f3d0', '#064e3b', '1k T');
-const SVG_MTON_BAG = makeCrateSVG('#e11d48', '#fecdd3', '#881337', '1M T');
-const SVG_GTON_BAG = makeCrateSVG('#ea580c', '#fed7aa', '#7c2d12', '1B T');
+const toSuperscript = (num) => String(num).replace(/\d/g, (d) => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d]);
 
 /**
- * Progressive 1..9 visual counter across the 10 squares of each 1000x tier
- * so every single click visibly adds icons right up until compressing into the next unit.
+ * Units, smallest first. A block is drawn with the largest unit that fits, and
+ * the pile holds the real number of units (rounded down), so piles truly double.
+ * `body` and `mark` are relative SVG paths inside a 10 x 10 box.
  */
-function progressiveCount(valueBigInt) {
-  if (valueBigInt <= 1n) return 1;
-  if (valueBigInt <= 2n) return 2;
-  if (valueBigInt <= 4n) return 3;
-  if (valueBigInt <= 8n) return 4;
-  if (valueBigInt <= 18n) return 5;
-  if (valueBigInt <= 40n) return 6;
-  if (valueBigInt <= 150n) return 7;
-  if (valueBigInt <= 400n) return 8;
-  return 9;
+const TON = 60000000n;
+const UNITS = [
+  {
+    key: 'grain', size: 1n, one: 'grain', many: 'grains', legend: '1 grain',
+    body: 'm6.6 .8c2 1.2 1.6 5-.2 7c-1.200 1.500-2.800 1.900-3.700 1.200c-1.700-1.300-1-4.700.6-6.700c1-1.300 2.300-2 3.300-1.500z',
+  },
+  {
+    key: 'bowl', size: 1000n, one: 'bowl of 1,000 grains', many: 'bowls of 1,000 grains', legend: '1,000 grains',
+    intro: '1,000 grains now fill 1 bowl',
+    body: 'm.5 4.500c1-4 8-4 9 0c0 2.500-1.300 3.800-2.700 4.400v.8h-3.600v-.8c-1.400-.6-2.700-1.900-2.700-4.400z',
+    mark: 'm.8 4.600h8.400v.8h-8.400z',
+  },
+  {
+    key: 'sack', size: 60000n, one: 'sack of 1 kg', many: 'sacks of 1 kg', legend: '1 kg',
+    intro: '60 bowls now fill a 1 kg sack',
+    body: 'm3 .5h4l-.7 2c2 1 3 3 3 5c0 1.500-.8 2.100-2 2.100h-4.600c-1.200 0-2-.6-2-2.100c0-2 1-4 3-5z',
+    mark: 'm3.300 2.300h3.400v.8h-3.400z',
+  },
+  {
+    key: 'crate', size: TON, one: 'crate of 1 ton', many: 'crates of 1 ton', legend: '1 ton',
+    intro: '1,000 sacks now fill a 1 ton crate',
+    body: 'm.8 1.200h8.400v7.800h-8.400z',
+    mark: 'm2 2.400h6v1.300h-6zm0 2.050h6v1.300h-6zm0 2.050h6v1.300h-6z',
+  },
+  {
+    key: 'silo', size: TON * 1000n, one: 'silo of 1,000 tons', many: 'silos of 1,000 tons', legend: '1,000 tons',
+    intro: '1,000 crates now fill a silo',
+    body: 'm1.500 9.500v-6.500c.5-3.300 6.500-3.300 7 0v6.500z',
+    mark: 'm1.500 3.300h7v.8h-7zm2.500 3.200h2v3h-2z',
+  },
+  {
+    key: 'ship', size: TON * 1000000n, one: 'fleet of 1 million tons', many: 'fleets of 1 million tons', legend: '1 million tons',
+    intro: '1,000 silos now fill a fleet',
+    body: 'm2 1.500h2.500v1.500h3.500v2.500h1.700l-1.700 3.700h-6l-1.700-3.700h1.700z',
+    mark: 'm3 4h1v1h-1zm2.300 0h1v1h-1z',
+  },
+  {
+    key: 'mountain', size: TON * 1000000000n, one: 'mountain of 1 billion tons', many: 'mountains of 1 billion tons', legend: '1 billion tons',
+    intro: '1,000 fleets now make a mountain',
+    body: 'm.2 9l4.300-7.800l2.300 4l.9-1.200l2.100 5z',
+    mark: 'm4.500 1.200l-1.500 2.700l1 .6l.7-.7l.8.900l.6-.6z',
+  },
+];
+
+const PILE_ASPECT = 1.5;
+const STEP = 11;
+
+/** Draws exactly `count` icons, in the grid that makes each one as large as possible. */
+function pileSVG(unit, count) {
+  let cols = 1;
+  let best = 0;
+  for (let c = 1; c <= count; c += 1) {
+    const size = Math.min(PILE_ASPECT / c, 1 / Math.ceil(count / c));
+    if (size > best) {
+      best = size;
+      cols = c;
+    }
+  }
+  const rows = Math.ceil(count / cols);
+  // Small piles keep a common icon size instead of ballooning.
+  const width = Math.max(cols, 3) * STEP;
+  const height = Math.max(rows, 2) * STEP;
+  const top = (height - rows * STEP) / 2;
+
+  let body = '';
+  let mark = '';
+  for (let i = 0; i < count; i += 1) {
+    const row = Math.floor(i / cols);
+    const inRow = Math.min(cols, count - row * cols);
+    const x = (width - inRow * STEP) / 2 + (i % cols) * STEP + 0.5;
+    const y = top + row * STEP + 0.5;
+    const start = `M${x} ${y}`;
+    body += start + unit.body;
+    if (unit.mark && count <= 72) mark += start + unit.mark;
+  }
+  return `<svg class="pile unit-${unit.key}" viewBox="0 0 ${width} ${height}"><path class="pile-body" d="${body}"/>${
+    mark ? `<path class="pile-mark" d="${mark}"/>` : ''
+  }</svg>`;
 }
 
-function getVisualEncoding(data) {
-  const { tier } = data.squareDisplay;
-  const grains = data.squareGrains;
-  const exp = data.exponent;
-
-  if (tier === 'GRAINS') {
-    const count = grains <= 8n ? Number(grains) : Math.min(9, 4 + Math.ceil((exp - 3) / 2.4));
-    return { visualClass: 'visual-grains', count, html: SVG_GRAIN.repeat(count) };
+/** 1145 -> "1.1k", 586406 -> "586k", 153722867280 -> "153B" (always rounded down). */
+function compact(value) {
+  for (const [size, suffix] of [[1000000000n, 'B'], [1000000n, 'M'], [1000n, 'k']]) {
+    if (value >= size) {
+      const whole = value / size;
+      const tenth = ((value % size) * 10n) / size;
+      return whole < 10n && tenth > 0n ? `${whole}.${tenth}${suffix}` : `${whole}${suffix}`;
+    }
   }
-
-  if (tier === 'KG') {
-    const wholeKg = grains / 60000n;
-    const count = progressiveCount(wholeKg);
-    return { visualClass: 'visual-kg', count, html: SVG_KILO_BAG.repeat(count) };
-  }
-
-  const wholeTons = grains / 60000000n;
-
-  if (wholeTons < 1000n) {
-    const count = progressiveCount(wholeTons);
-    return { visualClass: 'visual-tons', count, html: SVG_TON_BAG.repeat(count) };
-  }
-
-  if (wholeTons < 1000000n) {
-    const count = progressiveCount(wholeTons / 1000n);
-    return { visualClass: 'visual-ktons', count, html: SVG_KTON_BAG.repeat(count) };
-  }
-
-  if (wholeTons < 1000000000n) {
-    const count = progressiveCount(wholeTons / 1000000n);
-    return { visualClass: 'visual-mtons', count, html: SVG_MTON_BAG.repeat(count) };
-  }
-
-  const count = progressiveCount(wholeTons / 1000000000n);
-  return { visualClass: 'visual-gtons', count, html: SVG_GTON_BAG.repeat(count) };
+  return String(value);
 }
 
-function formatCompactCellLabel(data) {
-  const { tier, valueFormatted, unit } = data.squareDisplay;
-  if (tier === 'GRAINS') {
-    return `${valueFormatted} ${unit}`;
-  }
-  if (tier === 'KG') {
-    return `${valueFormatted} kg`;
-  }
-  const wholeTonsStr = valueFormatted.split('.')[0];
-  if (wholeTonsStr === '1') {
-    return '1 ton';
-  }
-  const parts = wholeTonsStr.split(',');
-  if (parts.length >= 4) {
-    return `${parts[0]}.${parts[1].slice(0, 1)}B tons`;
-  }
-  if (parts.length === 3) {
-    return `${parts[0]}.${parts[1].slice(0, 1)}M tons`;
-  }
-  return `${wholeTonsStr} tons`;
+/** Splits an amount into a number and unit: exact grains, whole kg, or compact tons. */
+function amountParts(grains) {
+  if (grains < 60000n) return [formatBigIntWithCommas(grains), grains === 1n ? 'grain' : 'grains'];
+  if (grains < TON) return [String(grains / 60000n), 'kg'];
+  const tons = grains / TON;
+  return [compact(tons), tons === 1n ? 'ton' : 'tons'];
 }
 
-const state = {
-  currentSquare: 1,
-  timerId: null,
-  inspectedSquare: null,
-};
+function longAmount(grains) {
+  const [value, unit] = amountParts(grains);
+  if (value.endsWith('k')) return `${formatBigIntWithCommas(grains / TON)} tons`;
+  const words = { M: ' million', B: ' billion' };
+  return `${value.replace(/[MB]$/, (s) => words[s])} ${unit}`;
+}
 
+const blocks = [];
+for (let n = MIN_SQUARE; n <= MAX_SQUARE; n += 1) {
+  const data = calculateSquareState(n);
+  const unit = UNITS.findLast((u) => data.squareGrains >= u.size);
+  const count = Number(data.squareGrains / unit.size);
+  blocks.push({
+    n,
+    data,
+    unit,
+    count,
+    svg: pileSVG(unit, count),
+    isNewUnit: n > MIN_SQUARE && blocks[n - 2].unit !== unit,
+  });
+}
+
+const $ = (id) => document.getElementById(id);
 const dom = {
-  board: document.getElementById('chessboard'),
-  legendItems: document.getElementById('legend-items'),
-  legendHint: document.getElementById('legend-hint'),
-  squareBadge: document.getElementById('square-badge'),
-  formulaSquare: document.getElementById('formula-square'),
-  squareReadout: document.getElementById('square-readout'),
-  formulaTotal: document.getElementById('formula-total'),
-  totalReadout: document.getElementById('total-readout'),
-  btnReset: document.getElementById('btn-reset'),
-  btnAuto: document.getElementById('btn-auto'),
-  btnNext: document.getElementById('btn-next'),
+  board: $('chessboard'),
+  legend: $('legend-items'),
+  block: $('detail-block'),
+  power: $('detail-power'),
+  pile: $('detail-pile'),
+  caption: $('detail-caption'),
+  amount: $('detail-amount'),
+  grains: $('detail-grains'),
+  total: $('total-readout'),
+  next: $('btn-next'),
+  auto: $('btn-auto'),
+  reset: $('btn-reset'),
 };
 
-const snapshots = [];
-const visualEncodings = [];
-for (let i = MIN_SQUARE; i <= MAX_SQUARE; i += 1) {
-  const snap = calculateSquareState(i);
-  snapshots.push(snap);
-  visualEncodings.push(getVisualEncoding(snap));
-}
+const state = { current: MIN_SQUARE, timerId: null, pinned: null, hovered: null };
+const cells = [];
+const legendRows = new Map();
 
-const cellElements = [];
 function buildLegend() {
-  const entries = [
-    { svg: SVG_GRAIN, text: '1 Grain' },
-    { svg: SVG_KILO_BAG, text: '1 kg Sack (60k grains)' },
-    { svg: SVG_TON_BAG, text: '1 Ton (1,000 kg)' },
-    { svg: SVG_KTON_BAG, text: '1k Tons' },
-    { svg: SVG_MTON_BAG, text: '1M Tons' },
-    { svg: SVG_GTON_BAG, text: '1B Tons' },
-  ];
-
-  dom.legendItems.innerHTML = entries
-    .map((item) => `<span class="legend-pill">${item.svg} ${item.text}</span>`)
-    .join('');
+  UNITS.forEach((unit) => {
+    const row = document.createElement('li');
+    row.innerHTML = `<svg class="pile unit-${unit.key}" viewBox="0 0 10 10" aria-hidden="true"><path class="pile-body" d="M0 0${unit.body}"/>${
+      unit.mark ? `<path class="pile-mark" d="M0 0${unit.mark}"/>` : ''
+    }</svg><span>${unit.legend}</span>`;
+    dom.legend.appendChild(row);
+    legendRows.set(unit, row);
+  });
 }
 
-function buildChessboard() {
-  const fragment = document.createDocumentFragment();
-
-  for (let i = MIN_SQUARE; i <= MAX_SQUARE; i += 1) {
-    const row = Math.floor((i - 1) / 8);
-    const col = (i - 1) % 8;
-    const isDark = (row + col) % 2 === 1;
-    const data = snapshots[i - 1];
-    const vis = visualEncodings[i - 1];
-    const powLabel = `2${toSuperscript(data.exponent)}`;
-    const grainWord = data.squareGrains === 1n ? 'grain' : 'grains';
-
-    const cell = document.createElement('div');
-    cell.className = `board-cell ${isDark ? 'is-dark' : 'is-light'} ${vis.visualClass}`;
-    cell.dataset.square = String(i);
-    cell.setAttribute('role', 'gridcell');
-    cell.setAttribute('aria-label', `Block ${i}: ${data.squareDisplay.rawGrainsFormatted} ${grainWord}`);
-
+function buildBoard() {
+  blocks.forEach(({ n, data, svg }) => {
+    const isDark = (Math.floor((n - 1) / 8) + (n - 1)) % 2 === 1;
+    const [value, unit] = amountParts(data.squareGrains);
+    const cell = document.createElement('button');
+    cell.type = 'button';
+    cell.className = `cell ${isDark ? 'is-dark' : 'is-light'}`;
+    cell.dataset.n = String(n);
+    cell.setAttribute('aria-label', `Block ${n}: ${longAmount(data.squareGrains)}`);
     cell.innerHTML = `
-      <span class="cell-index">${i}</span>
-      <div class="cargo-visual count-${vis.count}" aria-hidden="true"></div>
-      <span class="cell-label"></span>
-      <div class="cell-hover-card" aria-hidden="true">
-        <span class="hover-pow">${powLabel}</span>
-        <span class="hover-grains-num">${data.squareDisplay.rawGrainsFormatted}</span>
-        <span class="hover-grains-unit">${grainWord}</span>
-      </div>
+      <span class="cell-index">${n}</span>
+      <span class="cell-pile">${svg}</span>
+      <span class="cell-label"><b>${value}</b> <span>${unit}</span></span>
     `;
+    dom.board.appendChild(cell);
+    cells.push(cell);
+  });
+}
 
-    fragment.appendChild(cell);
-    cellElements.push(cell);
-  }
+function renderDetail() {
+  const wanted = state.hovered ?? state.pinned ?? state.current;
+  const { n, data, unit, count, svg, isNewUnit } = blocks[Math.min(wanted, state.current) - 1];
 
-  dom.board.appendChild(fragment);
+  dom.block.textContent = `Block ${n} of ${MAX_SQUARE}`;
+  dom.power.textContent = `2${toSuperscript(data.exponent)}`;
+  dom.pile.innerHTML = svg;
+  dom.caption.textContent = isNewUnit ? unit.intro : `${count} ${count === 1 ? unit.one : unit.many}`;
+  dom.caption.classList.toggle('is-new', isNewUnit);
+  dom.amount.textContent = longAmount(data.squareGrains);
+  // Below 60,000 the headline amount is already the exact grain count.
+  dom.grains.textContent = data.squareGrains < 60000n
+    ? ''
+    : `${data.squareDisplay.rawGrainsFormatted} grains`;
+  legendRows.forEach((row, key) => row.classList.toggle('is-current', key === unit));
+}
+
+function render() {
+  const isPlaying = state.timerId !== null;
+  const isFull = state.current === MAX_SQUARE;
+
+  cells.forEach((cell, i) => {
+    const n = i + 1;
+    cell.disabled = n > state.current;
+    cell.classList.toggle('is-active', n === state.current);
+    cell.classList.toggle('is-pinned', n === state.pinned);
+  });
+
+  dom.total.textContent = longAmount(blocks[state.current - 1].data.cumulativeGrains);
+  dom.next.disabled = isFull;
+  dom.next.textContent = isFull ? 'Board complete' : 'Double it';
+  dom.auto.textContent = isPlaying ? 'Pause' : isFull ? 'Replay' : 'Auto play';
+  dom.auto.classList.toggle('is-playing', isPlaying);
+  dom.reset.disabled = state.current === MIN_SQUARE && !isPlaying;
+  renderDetail();
 }
 
 function stopAutoPlay() {
-  if (state.timerId !== null) {
-    clearInterval(state.timerId);
-    state.timerId = null;
-  }
+  clearInterval(state.timerId);
+  state.timerId = null;
 }
 
-function toggleAutoPlay() {
-  if (state.timerId !== null) {
-    stopAutoPlay();
-    render({ shouldScroll: false });
-    return;
-  }
-  if (state.currentSquare >= MAX_SQUARE) {
-    state.currentSquare = MIN_SQUARE;
-  }
-  state.timerId = setInterval(() => {
-    if (state.currentSquare >= MAX_SQUARE) {
-      stopAutoPlay();
-      render({ shouldScroll: true });
-      return;
-    }
-    state.currentSquare += 1;
-    render({ shouldScroll: true });
-  }, 260);
-  render({ shouldScroll: false });
+function step() {
+  state.pinned = null;
+  state.hovered = null;
+  if (state.current < MAX_SQUARE) state.current += 1;
+  if (state.current === MAX_SQUARE) stopAutoPlay();
+  render();
 }
 
-function render({ shouldScroll = true } = {}) {
-  const n = state.currentSquare;
-  const currentData = snapshots[n - 1];
-  const isBoardFull = n === MAX_SQUARE;
-  const isPlaying = state.timerId !== null;
-
-  for (let i = MIN_SQUARE; i <= MAX_SQUARE; i += 1) {
-    const cell = cellElements[i - 1];
-    const data = snapshots[i - 1];
-    const vis = visualEncodings[i - 1];
-    const visited = i <= n;
-    const active = i === n;
-    const inspected = visited && state.inspectedSquare === i;
-
-    cell.classList.toggle('is-visited', visited);
-    cell.classList.toggle('is-active', active);
-    cell.classList.toggle('is-inspected', inspected);
-
-    const visualBox = cell.querySelector('.cargo-visual');
-    const labelBox = cell.querySelector('.cell-label');
-
-    if (visited) {
-      if (!visualBox.dataset.filled) {
-        visualBox.innerHTML = vis.html;
-        labelBox.textContent = formatCompactCellLabel(data);
-        visualBox.dataset.filled = 'true';
-        visualBox.classList.add('animate-in');
-      }
-    } else if (visualBox.dataset.filled) {
-      visualBox.innerHTML = '';
-      labelBox.textContent = '';
-      delete visualBox.dataset.filled;
-      visualBox.classList.remove('animate-in');
-    }
-  }
-
-  dom.squareBadge.textContent = `${n} / ${MAX_SQUARE}`;
-  dom.formulaSquare.textContent = `2${toSuperscript(currentData.exponent)}`;
-  dom.squareReadout.textContent = `${currentData.squareDisplay.valueFormatted} ${currentData.squareDisplay.unit}`;
-
-  dom.formulaTotal.textContent = `2${toSuperscript(n)} − 1`;
-  dom.totalReadout.textContent = `${currentData.cumulativeDisplay.valueFormatted} ${currentData.cumulativeDisplay.unit}`;
-
-  dom.btnReset.disabled = n === MIN_SQUARE && !isPlaying;
-  dom.btnAuto.classList.toggle('is-playing', isPlaying);
-  dom.btnAuto.textContent = isPlaying ? '⏸ Pause' : '▶ Auto';
-  dom.btnNext.disabled = isBoardFull;
-  dom.btnNext.textContent = isBoardFull ? 'Board Complete (64/64)' : 'Next Block (×2) →';
-
-  if (shouldScroll) {
-    const activeCell = cellElements[n - 1];
-    activeCell.scrollIntoView({
-      behavior: 'smooth',
-      block: 'nearest',
-      inline: 'center',
-    });
-  }
-}
-
-function advanceOneBlock() {
+dom.next.addEventListener('click', () => {
   stopAutoPlay();
-  state.inspectedSquare = null;
-  if (state.currentSquare < MAX_SQUARE) {
-    state.currentSquare += 1;
-    render({ shouldScroll: true });
-  }
-}
-
-function resetBoard() {
-  stopAutoPlay();
-  state.inspectedSquare = null;
-  state.currentSquare = MIN_SQUARE;
-  render({ shouldScroll: true });
-}
-
-dom.board.addEventListener('click', (event) => {
-  const cell = event.target.closest('.board-cell.is-visited');
-  if (!cell) return;
-  const sq = Number(cell.dataset.square);
-  state.inspectedSquare = state.inspectedSquare === sq ? null : sq;
-  render({ shouldScroll: false });
+  step();
 });
 
-dom.btnNext.addEventListener('click', advanceOneBlock);
-dom.btnAuto.addEventListener('click', toggleAutoPlay);
-dom.btnReset.addEventListener('click', resetBoard);
+dom.auto.addEventListener('click', () => {
+  if (state.timerId !== null) {
+    stopAutoPlay();
+  } else {
+    if (state.current === MAX_SQUARE) state.current = MIN_SQUARE;
+    state.pinned = null;
+    state.timerId = setInterval(step, 260);
+  }
+  render();
+});
+
+dom.reset.addEventListener('click', () => {
+  stopAutoPlay();
+  state.pinned = null;
+  state.current = MIN_SQUARE;
+  render();
+});
+
+dom.board.addEventListener('click', (event) => {
+  const cell = event.target.closest('.cell:not(:disabled)');
+  if (!cell) return;
+  const n = Number(cell.dataset.n);
+  state.pinned = state.pinned === n ? null : n;
+  state.hovered = null;
+  render();
+});
+
+dom.board.addEventListener('pointerover', (event) => {
+  if (event.pointerType !== 'mouse') return;
+  const cell = event.target.closest('.cell:not(:disabled)');
+  state.hovered = cell ? Number(cell.dataset.n) : null;
+  renderDetail();
+});
+
+dom.board.addEventListener('pointerleave', () => {
+  state.hovered = null;
+  renderDetail();
+});
 
 document.addEventListener('keydown', (event) => {
-  if (event.key === 'ArrowRight' || event.key === ' ') {
+  // Space on a focused button must press that button.
+  const onButton = event.target.closest?.('button');
+  if (event.key === 'ArrowRight' || (event.key === ' ' && !onButton)) {
     event.preventDefault();
-    advanceOneBlock();
+    stopAutoPlay();
+    step();
   }
 });
 
 buildLegend();
-buildChessboard();
-render({ shouldScroll: false });
+buildBoard();
+render();
